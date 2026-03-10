@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Smart Travel Planner</title>
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography,forms"></script>
+
+    <!-- Font Awesome Icons -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
+      integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    />
+
+    <!-- jsPDF for client-side PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+  </head>
+
+  <body class="bg-slate-950 text-slate-100 overflow-hidden">
+    <!-- Three.js background canvas -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Gradient overlay -->
+    <div class="pointer-events-none fixed inset-0 bg-gradient-to-br from-cyan-500/10 via-fuchsia-500/5 to-emerald-500/10 mix-blend-screen"></div>
+
+    <!-- Main app container -->
+    <div
+      id="app"
+      class="relative z-10 flex min-h-screen flex-col px-4 py-6 md:px-10 md:py-8 lg:px-16 lg:py-10"
+    >
+      <!-- Top bar -->
+      <header class="mb-6 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900/70 ring-2 ring-cyan-400/80 shadow-[0_0_25px_rgba(34,211,238,0.6)]">
+            <i class="fa-solid fa-plane-departure text-cyan-400"></i>
+          </div>
+          <div>
+            <h1 class="text-lg font-semibold tracking-wide text-slate-50 sm:text-2xl">
+              AI Smart Travel Planner
+            </h1>
+            <p class="text-xs text-slate-400 sm:text-sm">
+              Cyberpunk itinerary designer powered by NVIDIA Qwen
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 text-xs sm:text-sm">
+          <span
+            class="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/10 px-3 py-1 text-emerald-300 shadow-[0_0_18px_rgba(16,185,129,0.4)]"
+          >
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"></span>
+            NVIDIA · Qwen3.5-397B-A17B
+          </span>
+        </div>
+      </header>
+
+      <!-- Main layout -->
+      <main class="grid flex-1 grid-cols-1 gap-6 overflow-hidden lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+        <!-- Left: control panel -->
+        <section
+          class="glass-panel relative flex max-h-[calc(100vh-8rem)] flex-col gap-4 overflow-hidden rounded-3xl border border-slate-800/80 bg-slate-900/70 p-4 shadow-[0_0_40px_rgba(15,23,42,0.9)] sm:p-6"
+        >
+          <div class="pointer-events-none absolute inset-x-0 -top-32 h-40 bg-gradient-to-b from-cyan-500/20 via-fuchsia-500/10 to-transparent blur-3xl"></div>
+
+          <div class="relative mb-1 flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">
+                Dashboard
+              </h2>
+              <p class="mt-1 text-xs text-slate-400">
+                Describe your trip and let the AI architect your journey.
+              </p>
+            </div>
+          </div>
+
+          <!-- Trip form (multi-step) -->
+          <form id="trip-form" class="relative mt-2 space-y-4 text-sm">
+            <!-- Step indicators -->
+            <div class="mb-1 flex items-center justify-between text-[0.7rem] uppercase tracking-[0.18em] text-slate-500">
+              <div class="flex items-center gap-2">
+                <span id="step-pill" class="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-1">
+                  <span id="step-pill-number" class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-cyan-500/80 text-[0.65rem] font-semibold text-slate-950">1</span>
+                  <span id="step-pill-label">Destination</span>
+                </span>
+              </div>
+              <div class="flex items-center gap-2" id="step-dots">
+                <span class="h-1.5 w-4 rounded-full bg-cyan-400"></span>
+                <span class="h-1.5 w-1.5 rounded-full bg-slate-600"></span>
+                <span class="h-1.5 w-1.5 rounded-full bg-slate-700"></span>
+              </div>
+            </div>
+
+            <!-- Step 1: Destination -->
+            <div id="step-1" class="space-y-4">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label class="field-label">
+                  <span>Destination</span>
+                  <div class="field-wrapper">
+                    <i class="fa-solid fa-location-dot text-cyan-400/80"></i>
+                    <input
+                      type="text"
+                      name="destination"
+                      required
+                      placeholder="Tokyo, Paris, Bali..."
+                      class="field-input"
+                    />
+                  </div>
+                </label>
+
+                <label class="field-label">
+                  <span>Budget (approx.)</span>
+                  <div class="field-wrapper">
+                    <i class="fa-solid fa-coins text-amber-300/80"></i>
+                    <input
+                      type="text"
+                      name="budget"
+                      placeholder="$2000, mid-range, luxury..."
+                      class="field-input"
+                    />
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Step 2: Dates -->
+            <div id="step-2" class="hidden space-y-4">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label class="field-label">
+                  <span>Start date</span>
+                  <div class="field-wrapper">
+                    <i class="fa-solid fa-calendar-days text-fuchsia-400/80"></i>
+                    <input type="date" name="start_date" required class="field-input" />
+                  </div>
+                </label>
+
+                <label class="field-label">
+                  <span>End date</span>
+                  <div class="field-wrapper">
+                    <i class="fa-solid fa-calendar-check text-emerald-400/80"></i>
+                    <input type="date" name="end_date" required class="field-input" />
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Step 3: Interests / vibe -->
+            <div id="step-3" class="hidden space-y-4">
+              <label class="field-label">
+                <span>Interests & vibe</span>
+                <div class="field-wrapper">
+                  <i class="fa-solid fa-wand-magic-sparkles text-indigo-300/80"></i>
+                  <input
+                    type="text"
+                    name="interests"
+                    placeholder="Street food, hidden bars, anime, temples..."
+                    class="field-input"
+                  />
+                </div>
+                <p class="mt-1 text-xs text-slate-500">
+                  Comma-separated – mix concrete activities with mood words for richer plans.
+                </p>
+              </label>
+              <p class="text-[0.7rem] text-slate-500">
+                On the next click we’ll send everything to the AI and reveal your full itinerary.
+              </p>
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3 text-xs text-slate-400">
+                <span id="status-pill" class="status-pill">
+                  Idle · waiting for your dream
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  id="prev-step-btn"
+                  type="button"
+                  class="btn-ghost hidden"
+                >
+                  <i class="fa-solid fa-arrow-left-long text-slate-300"></i>
+                  <span>Back</span>
+                </button>
+                <button
+                  id="next-step-btn"
+                  type="button"
+                  class="btn-ghost"
+                >
+                  <span>Next</span>
+                  <i class="fa-solid fa-arrow-right-long text-cyan-300"></i>
+                </button>
+                <button
+                  id="generate-btn"
+                  type="submit"
+                  class="btn-primary group hidden"
+                >
+                  <span class="relative flex items-center gap-2">
+                    <span
+                      class="absolute inset-0 -z-10 rounded-full bg-gradient-to-r from-cyan-500 via-fuchsia-500 to-emerald-500 opacity-0 blur-md transition group-hover:opacity-70"
+                    ></span>
+                    <i class="fa-solid fa-rocket-launch text-cyan-200"></i>
+                    <span>Generate Itinerary</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <!-- Divider -->
+          <div class="relative my-4 h-px overflow-hidden rounded-full bg-slate-800/80">
+            <div class="absolute inset-0 bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent blur-[2px]"></div>
+          </div>
+
+          <!-- My Trips gallery -->
+          <div class="relative flex-1 overflow-hidden">
+            <div class="mb-2 flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2">
+                <i class="fa-solid fa-folder-open text-sky-300/90"></i>
+                <span class="font-semibold tracking-wide text-slate-200">My Trips</span>
+              </div>
+              <button
+                id="refresh-trips-btn"
+                type="button"
+                class="rounded-full border border-slate-700/80 px-3 py-1 text-[0.7rem] text-slate-300 transition hover:border-cyan-400/80 hover:bg-cyan-500/10"
+              >
+                Refresh
+              </button>
+            </div>
+
+            <div
+              id="trips-grid"
+              class="scroll-thin grid max-h-64 grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2"
+            >
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: itinerary preview -->
+        <section
+          class="glass-panel relative flex max-h-[calc(100vh-8rem)] flex-col overflow-hidden rounded-3xl border border-slate-800/80 bg-slate-900/70 p-4 shadow-[0_0_40px_rgba(15,23,42,0.9)] sm:p-6"
+        >
+          <div class="pointer-events-none absolute inset-x-0 -top-40 h-52 bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.2),_transparent_55%)] blur-3xl"></div>
+
+          <div class="relative mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">
+                Itinerary
+              </h2>
+              <p id="itinerary-subtitle" class="mt-1 text-xs text-slate-400">
+                Your day-by-day plan will appear here.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                id="export-text-btn"
+                type="button"
+                class="btn-ghost"
+              >
+                <i class="fa-solid fa-file-lines text-sky-300"></i>
+                <span>Export .TXT</span>
+              </button>
+              <button
+                id="export-pdf-btn"
+                type="button"
+                class="btn-ghost"
+              >
+                <i class="fa-solid fa-file-pdf text-rose-300"></i>
+                <span>Export PDF</span>
+              </button>
+              <button
+                id="save-trip-btn"
+                type="button"
+                class="btn-ghost"
+              >
+                <i class="fa-solid fa-bookmark text-amber-300"></i>
+                <span>Save Trip</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="itinerary-container"
+            class="scroll-thin relative mt-1 flex-1 space-y-4 overflow-y-auto pr-1 text-sm"
+          >
+            <!-- Dynamic trip summary -->
+            <div
+              id="trip-summary-card"
+              class="hidden rounded-2xl border border-slate-800/90 bg-slate-900/80 p-4 shadow-[0_0_22px_rgba(15,23,42,0.9)]"
+            >
+              <div class="flex items-center gap-3">
+                <div
+                  class="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500/20 via-fuchsia-500/20 to-emerald-500/20 ring-1 ring-cyan-400/60"
+                >
+                  <i class="fa-solid fa-compass text-cyan-300"></i>
+                </div>
+                <div>
+                  <h3 id="trip-heading" class="text-sm font-semibold text-slate-50"></h3>
+                  <p id="trip-meta" class="text-xs text-slate-400"></p>
+                </div>
+              </div>
+              <p id="trip-summary-text" class="mt-3 text-xs leading-relaxed text-slate-300"></p>
+            </div>
+
+            <!-- Day cards container -->
+            <div
+              id="day-cards-grid"
+              class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3"
+            >
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- Empty state -->
+            <div
+              id="empty-state"
+              class="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-slate-500"
+            >
+              <i class="fa-solid fa-earth-americas text-4xl text-slate-600/70"></i>
+              <p>
+                No itinerary yet. Describe your dream destination on the left and launch the AI
+                planner.
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Toast -->
+      <div
+        id="toast"
+        class="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex justify-center px-4 opacity-0 transition-opacity"
+      >
+        <div
+          id="toast-inner"
+          class="glass-panel flex max-w-md items-center gap-3 rounded-2xl border border-slate-800/90 bg-slate-900/90 px-4 py-2 text-xs text-slate-100 shadow-[0_0_30px_rgba(15,23,42,1)]"
+        >
+          <i class="fa-solid fa-circle-info text-cyan-300"></i>
+          <span id="toast-message"></span>
+        </div>
+      </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}" type="module"></script>
+  </body>
+</html>
+
